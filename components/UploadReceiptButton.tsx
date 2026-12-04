@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { validateReceiptAmounts } from "@/utils/receipt-amounts";
 
 type Phase = "idle" | "form" | "saving" | "done";
 
@@ -24,6 +25,9 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const vatRef = useRef<HTMLInputElement>(null);
+  const [invalidMoneyField, setInvalidMoneyField] = useState<"amount" | "vat" | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
   const [vendor, setVendor] = useState("");
@@ -58,6 +62,7 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setError("");
+    setInvalidMoneyField(null);
     setVendor("");
     setCategory("Boodschappen");
     setDate(today);
@@ -77,16 +82,18 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
     setPhase("form");
   }
 
-  const toNumber = (s: string) => Number(s.replace(",", ".")) || 0;
-
   async function handleSave() {
     setError("");
+    setInvalidMoneyField(null);
     if (!vendor.trim()) {
       setError("Vul de leverancier in.");
       return;
     }
-    if (!amount) {
-      setError("Vul het bedrag in.");
+    const amounts = validateReceiptAmounts(amount, vat);
+    if (!amounts.ok) {
+      setError(amounts.message);
+      setInvalidMoneyField(amounts.field);
+      (amounts.field === "amount" ? amountRef : vatRef).current?.focus();
       return;
     }
 
@@ -112,8 +119,8 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
         vendor: vendor.trim(),
         category,
         booked_on: date,
-        amount: toNumber(amount),
-        vat: toNumber(vat),
+        amount: amounts.amount,
+        vat: amounts.vat,
         status: "Geboekt",
         receipt_path,
       });
@@ -216,16 +223,16 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1.5">Bedrag (€)</label>
-                    <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="27,45" className={`${inputCls} num`} />
+                    <label htmlFor="receipt-amount" className="block text-xs text-slate-400 mb-1.5">Bedrag (€)</label>
+                    <input ref={amountRef} id="receipt-amount" aria-invalid={invalidMoneyField === "amount"} aria-describedby={invalidMoneyField === "amount" ? "receipt-form-error" : undefined} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="27,45" className={`${inputCls} num`} />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1.5">Btw (€)</label>
-                    <input inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} placeholder="2,31" className={`${inputCls} num`} />
+                    <label htmlFor="receipt-vat" className="block text-xs text-slate-400 mb-1.5">Btw (€)</label>
+                    <input ref={vatRef} id="receipt-vat" aria-invalid={invalidMoneyField === "vat"} aria-describedby={invalidMoneyField === "vat" ? "receipt-form-error" : undefined} inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} placeholder="2,31" className={`${inputCls} num`} />
                   </div>
                 </div>
 
-                {error && <p className="text-sm text-rose-400">{error}</p>}
+                {error && <p id="receipt-form-error" role="alert" className="text-sm text-rose-400">{error}</p>}
 
                 <div className="flex gap-3 pt-1">
                   <button onClick={reset} disabled={phase === "saving"} className="flex-1 py-3 rounded-xl text-sm font-medium text-slate-300 border border-white/12 hover:border-white/25 transition-colors disabled:opacity-50">
