@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ReceiptDemo } from "@/components/ReceiptDemo";
 
 /* ── Consistent line icons (no emoji) ── */
 const iconProps = {
@@ -163,7 +164,7 @@ export default function Home() {
                 </svg>
               </Link>
               <Link
-                href="/demo"
+                href="#bon-demo"
                 className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full text-base font-medium text-slate-200 border border-white/15 transition-colors duration-300 hover:border-white/30 hover:text-white"
               >
                 Bekijk demo
@@ -178,98 +179,7 @@ export default function Home() {
             </p>
           </div>
 
-          {/* Right: the signature — receipt scanned into a ledger line */}
-          <div
-            className="reveal flex flex-col items-center"
-            style={{ animationDelay: "0.2s" }}
-            aria-hidden="true"
-          >
-            {/* Receipt */}
-            <div className="relative w-[260px] sm:w-[280px]">
-              <div className="receipt-tear relative bg-paper text-ink rounded-t-[10px] px-6 pt-6 pb-7 shadow-2xl shadow-black/40 rotate-[-2.2deg]">
-                {/* scan beam */}
-                <div className="scanbeam absolute left-3 right-3 h-[2px] bg-accent rounded-full shadow-[0_0_14px_3px_rgba(70,211,154,0.7)]" />
-
-                <div className="num text-center text-[13px] font-medium tracking-tight mb-1">
-                  SUPERMARKT 1043
-                </div>
-                <div className="num text-center text-[10px] text-ink/60 mb-4">
-                  Amsterdam · 14-06-2026 · 17:42
-                </div>
-
-                <div className="border-t border-dashed border-ink/30 pt-3 space-y-1.5 num text-[11px]">
-                  <div className="flex justify-between">
-                    <span>Volkoren brood</span>
-                    <span>2,49</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Halfvolle melk 2L</span>
-                    <span>2,15</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Koffiebonen 500g</span>
-                    <span>8,99</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Olijfolie extra</span>
-                    <span>6,49</span>
-                  </div>
-                  <div className="flex justify-between text-ink/60">
-                    <span>Diversen</span>
-                    <span>7,33</span>
-                  </div>
-                </div>
-
-                <div className="border-t border-dashed border-ink/30 mt-3 pt-2.5 num text-[11px]">
-                  <div className="flex justify-between text-ink/60">
-                    <span>btw 9%</span>
-                    <span>2,31</span>
-                  </div>
-                  <div className="flex justify-between font-semibold text-[13px] mt-1">
-                    <span>TOTAAL</span>
-                    <span>€ 27,45</span>
-                  </div>
-                </div>
-
-                <div className="barcode h-8 mt-5 mx-1 opacity-80" />
-              </div>
-            </div>
-
-            {/* connector */}
-            <div className="flex flex-col items-center my-1 text-accent">
-              <svg className="w-5 h-9" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 40">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v28M6 26l6 6 6-6" />
-              </svg>
-            </div>
-
-            {/* Ledger line (the extracted result) */}
-            <div className="surface w-full max-w-[330px] rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-4">
-                <span className="eyebrow text-slate-400">Boekingsregel</span>
-                <span className="inline-flex items-center gap-1.5 text-accent text-xs font-semibold">
-                  <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
-                    <path
-                      fillRule="evenodd"
-                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 00-1.4 1.4l2 2a1 1 0 001.4 0z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  Geboekt
-                </span>
-              </div>
-
-              <div className="space-y-2.5 text-sm">
-                <Row label="Leverancier" value="SUPERMARKT 1043" />
-                <Row label="Datum" value="14 jun 2026" mono />
-                <Row label="Categorie" value="Boodschappen" />
-                <Row label="Btw (9%)" value="€ 2,31" mono />
-                <div className="border-t border-white/10 pt-2.5 flex items-center justify-between">
-                  <span className="text-slate-400">Bedrag</span>
-                  <span className="num text-white font-semibold text-base">€ 27,45</span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ReceiptDemo />
         </div>
       </section>
 
@@ -380,24 +290,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </div>
-  );
-}
-
-
-function Row({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-slate-400">{label}</span>
-      <span className={`text-slate-100 ${mono ? "num" : ""}`}>{value}</span>
     </div>
   );
 }
