@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { validateReceiptAmounts } from "@/utils/receipt-amounts";
+import { insertReceiptBooking } from "@/utils/receipt-booking";
 
-type Phase = "idle" | "form" | "saving" | "done";
+type Phase = "idle" | "form" | "saving" | "check" | "done";
 
 const CATEGORIES = [
   "Boodschappen",
@@ -24,6 +26,10 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const vatRef = useRef<HTMLInputElement>(null);
+  const [invalidMoneyField, setInvalidMoneyField] = useState<"amount" | "vat" | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
   const [vendor, setVendor] = useState("");
@@ -58,6 +64,7 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setError("");
+    setInvalidMoneyField(null);
     setVendor("");
     setCategory("Boodschappen");
     setDate(today);
@@ -66,6 +73,7 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
   }
 
   function close() {
+    if (savingRef.current) return;
     setOpen(false);
     setTimeout(reset, 200);
   }
@@ -77,59 +85,79 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
     setPhase("form");
   }
 
-  const toNumber = (s: string) => Number(s.replace(",", ".")) || 0;
-
   async function handleSave() {
+    if (savingRef.current) return;
     setError("");
+    setInvalidMoneyField(null);
     if (!vendor.trim()) {
       setError("Vul de leverancier in.");
       return;
     }
-    if (!amount) {
-      setError("Vul het bedrag in.");
+    const amounts = validateReceiptAmounts(amount, vat);
+    if (!amounts.ok) {
+      setError(amounts.message);
+      setInvalidMoneyField(amounts.field);
+      (amounts.field === "amount" ? amountRef : vatRef).current?.focus();
       return;
     }
 
+    savingRef.current = true;
     setPhase("saving");
-    const supabase = createClient();
 
     try {
+      const supabase = createClient();
+      const receipts = supabase.storage.from("receipts");
       let receipt_path: string | null = null;
 
       if (file) {
         const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
         const path = `${userId}/${Date.now()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage
-          .from("receipts")
-          .upload(path, file, { upsert: false });
+        const { error: uploadError } = await receipts.upload(path, file, { upsert: false });
 
         if (uploadError) throw uploadError;
         receipt_path = path;
       }
 
-      const { error: insertError } = await supabase.from("bookings").insert({
-        user_id: userId,
-        vendor: vendor.trim(),
-        category,
-        booked_on: date,
-        amount: toNumber(amount),
-        vat: toNumber(vat),
-        status: "Geboekt",
+      const outcome = await insertReceiptBooking(
         receipt_path,
-      });
+        () => supabase.from("bookings").insert({
+          user_id: userId,
+          vendor: vendor.trim(),
+          category,
+          booked_on: date,
+          amount: amounts.amount,
+          vat: amounts.vat,
+          status: "Geboekt",
+          receipt_path,
+        }),
+        async (path) => {
+          const { data, error: removalError } = await receipts.remove([path]);
+          return !removalError && Boolean(data?.length);
+        },
+      );
 
-      if (insertError) throw insertError;
+      if (outcome === "rejected") {
+        setError("De boeking is niet opgeslagen. Controleer de gegevens en probeer het opnieuw.");
+        setPhase("form");
+        return;
+      }
+
+      if (outcome === "uncertain" || outcome === "cleanup-failed") {
+        setError(outcome === "uncertain"
+          ? "We weten niet zeker of de boeking is opgeslagen. Controleer je overzicht voordat je het opnieuw probeert."
+          : "De boeking is niet opgeslagen, maar we konden het bonbestand niet opruimen.");
+        setPhase("check");
+        return;
+      }
 
       setPhase("done");
       router.refresh(); // ververst de dashboard-data op de achtergrond
       setTimeout(close, 1100);
-    } catch (err) {
-      setError(
-        "Opslaan mislukt: " +
-          (err instanceof Error ? err.message : "onbekende fout") +
-          ". Heb je de SQL-setup gedraaid?"
-      );
+    } catch {
+      setError("Het bonnetje kon niet worden toegevoegd. Probeer het opnieuw.");
       setPhase("form");
+    } finally {
+      savingRef.current = false;
     }
   }
 
@@ -154,7 +182,7 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
           <div className="relative w-full max-w-md bg-[#11141f] border border-white/10 rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="display text-white text-xl">Bonnetje toevoegen</h2>
-              <button onClick={close} className="text-slate-400 hover:text-white transition-colors" aria-label="Sluiten">
+              <button onClick={close} disabled={phase === "saving"} className="text-slate-400 hover:text-white transition-colors disabled:opacity-50" aria-label="Sluiten">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -216,16 +244,16 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1.5">Bedrag (€)</label>
-                    <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="27,45" className={`${inputCls} num`} />
+                    <label htmlFor="receipt-amount" className="block text-xs text-slate-400 mb-1.5">Bedrag (€)</label>
+                    <input ref={amountRef} id="receipt-amount" aria-invalid={invalidMoneyField === "amount"} aria-describedby={invalidMoneyField === "amount" ? "receipt-form-error" : undefined} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="27,45" className={`${inputCls} num`} />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1.5">Btw (€)</label>
-                    <input inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} placeholder="2,31" className={`${inputCls} num`} />
+                    <label htmlFor="receipt-vat" className="block text-xs text-slate-400 mb-1.5">Btw (€)</label>
+                    <input ref={vatRef} id="receipt-vat" aria-invalid={invalidMoneyField === "vat"} aria-describedby={invalidMoneyField === "vat" ? "receipt-form-error" : undefined} inputMode="decimal" value={vat} onChange={(e) => setVat(e.target.value)} placeholder="2,31" className={`${inputCls} num`} />
                   </div>
                 </div>
 
-                {error && <p className="text-sm text-rose-400">{error}</p>}
+                {error && <p id="receipt-form-error" role="alert" className="text-sm text-rose-400">{error}</p>}
 
                 <div className="flex gap-3 pt-1">
                   <button onClick={reset} disabled={phase === "saving"} className="flex-1 py-3 rounded-xl text-sm font-medium text-slate-300 border border-white/12 hover:border-white/25 transition-colors disabled:opacity-50">
@@ -235,6 +263,18 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
                     {phase === "saving" ? "Opslaan…" : "Opslaan"}
                   </button>
                 </div>
+              </div>
+            )}
+
+            {phase === "check" && (
+              <div className="space-y-4">
+                <p role="alert" className="text-sm text-slate-200">{error}</p>
+                <button
+                  onClick={() => { router.refresh(); close(); }}
+                  className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-ink hover:bg-[#5fe0ad]"
+                >
+                  Terug naar overzicht
+                </button>
               </div>
             )}
 
