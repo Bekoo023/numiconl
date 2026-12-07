@@ -6,7 +6,7 @@ import { createClient } from "@/utils/supabase/client";
 import { validateReceiptAmounts } from "@/utils/receipt-amounts";
 import { insertReceiptBooking } from "@/utils/receipt-booking";
 
-type Phase = "idle" | "form" | "saving" | "check" | "done";
+type Phase = "idle" | "form" | "saving" | "uncertain" | "cleanup-failed" | "done";
 
 const CATEGORIES = [
   "Boodschappen",
@@ -144,9 +144,9 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
 
       if (outcome === "uncertain" || outcome === "cleanup-failed") {
         setError(outcome === "uncertain"
-          ? "We weten niet zeker of de boeking is opgeslagen. Controleer je overzicht voordat je het opnieuw probeert."
+          ? "We weten niet zeker of de boeking is opgeslagen. Kijk eerst bij Bonnetjes of de boeking er al staat."
           : "De boeking is niet opgeslagen, maar we konden het bonbestand niet opruimen.");
-        setPhase("check");
+        setPhase(outcome);
         return;
       }
 
@@ -163,6 +163,9 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
 
   const inputCls =
     "w-full rounded-xl bg-white/[0.04] border border-white/[0.1] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-accent transition-colors";
+
+  const recoveryActionCls =
+    "block w-full rounded-xl bg-accent px-4 py-3 text-center text-sm font-semibold text-ink hover:bg-[#5fe0ad]";
 
   return (
     <>
@@ -266,15 +269,21 @@ export function UploadReceiptButton({ userId }: { userId: string }) {
               </div>
             )}
 
-            {phase === "check" && (
+            {(phase === "uncertain" || phase === "cleanup-failed") && (
               <div className="space-y-4">
                 <p role="alert" className="text-sm text-slate-200">{error}</p>
-                <button
-                  onClick={() => { router.refresh(); close(); }}
-                  className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-ink hover:bg-[#5fe0ad]"
-                >
-                  Terug naar overzicht
-                </button>
+                {phase === "uncertain" ? (
+                  // Use a full navigation so even the open Bonnetjes page reads fresh data.
+                  // eslint-disable-next-line @next/next/no-html-link-for-pages
+                  <a href="/app/bonnetjes" className={recoveryActionCls}>Bekijk bonnetjes</a>
+                ) : (
+                  <button
+                    onClick={() => { router.refresh(); close(); }}
+                    className={recoveryActionCls}
+                  >
+                    Terug naar overzicht
+                  </button>
+                )}
               </div>
             )}
 
