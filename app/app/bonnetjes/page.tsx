@@ -15,12 +15,12 @@ export default async function BonnetjesPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("bookings")
     .select("id, vendor, category, booked_on, amount, vat, status, receipt_path")
     .order("booked_on", { ascending: false });
 
-  const rows = (data ?? []) as Row[];
+  const rows = (error ? [] : data ?? []) as Row[];
   const num = (v: number | string) => Number(v) || 0;
 
   // Voor de privé-bucket: tijdelijke (ondertekende) links genereren
@@ -39,12 +39,24 @@ export default async function BonnetjesPage() {
         <div>
           <p className="text-[11px] uppercase tracking-widest text-slate-500 mb-1">Bonnetjes</p>
           <h1 className="display text-white text-3xl sm:text-4xl leading-tight">Alle bonnetjes</h1>
-          <p className="text-sm text-slate-500 mt-1">{rows.length} {rows.length === 1 ? "bonnetje" : "bonnetjes"}</p>
+          {!error && <p className="text-sm text-slate-500 mt-1">{rows.length} {rows.length === 1 ? "bonnetje" : "bonnetjes"}</p>}
         </div>
-        {user && <UploadReceiptButton userId={user.id} />}
+        {!error && user && <UploadReceiptButton userId={user.id} />}
       </div>
 
-      {rows.length === 0 ? (
+      {error ? (
+        <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl px-5 py-10 text-center">
+          <div role="alert">
+            <h2 className="text-white font-medium mb-1">Bonnetjes laden is niet gelukt</h2>
+            <p className="text-slate-400 text-sm">Laad het overzicht opnieuw voordat je een bon opnieuw uploadt.</p>
+          </div>
+          <form action="/app/bonnetjes" method="get" className="mt-4">
+            <button type="submit" className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Opnieuw laden
+            </button>
+          </form>
+        </div>
+      ) : rows.length === 0 ? (
         <div className="bg-white/[0.03] border border-white/[0.07] rounded-2xl px-6 py-14 text-center">
           <p className="text-white font-medium mb-1">Nog geen bonnetjes</p>
           <p className="text-slate-500 text-sm">Upload je eerste bonnetje om te beginnen.</p>
